@@ -1,0 +1,122 @@
+#classroom-desk {
+  width: min(1190px, 96vw);
+  height: auto;
+  max-height: 89dvh;
+  margin: auto;
+  color: #213c34;
+  background: #edf2e8;
+  border: 1px solid #aebbb0;
+  border-radius: 14px;
+  padding: 0;
+  overscroll-behavior: contain;
+}
+#classroom-desk::backdrop { background: #112f2999; }
+#classroom-desk > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #dbe9dd;
+  padding: 13px 18px 9px;
+  gap: 11px;
+}
+#classroom-desk header h2 { font-size: 1.27rem; margin: 0; }
+#classroom-desk header p { margin: 3px 0; }
+#classroom-desk > nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  border-bottom: 1px solid #b6caba;
+  background: #e6ede3;
+  padding: 8px 16px;
+}
+#classroom-desk nav button[aria-pressed="true"] {
+  color: #fff9e7;
+  background: #356559;
+}
+#classroom-desk > p[role=status] { margin: 4px 16px 0; }
+.class-workspace { padding: 8px 16px 16px; }
+.class-panel {
+  margin: 0 0 11px;
+  border: 1px solid #cbd8c9;
+  padding: 12px;
+  background: #fffcf1;
+  border-radius: 9px;
+  min-width: 0;
+}
+.class-panel h3 { font-size: 1.12rem; margin: 0 0 8px; }
+.class-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 8px;
+  margin: 5px 0 9px;
+}
+.class-controls label {
+  flex: 0 1 130px;
+  min-width: 110px;
+  max-width: 265px;
+  display: grid;
+  gap: 4px;
+}
+.class-controls input, .class-controls select { width: 100%; min-width: 0; }
+.class-controls button, .class-controls a { min-height: 34px; }
+.class-download {
+  background: #e5eee4;
+  color: #20574c;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #adbfaa;
+  border-radius: 7px;
+  padding: 3px 9px;
+}
+.class-download:hover { background: #d6eddf; }
+.class-table { overflow: auto; margin-bottom: 7px; width: 100%; }
+.class-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .94rem;
+  font-variant-numeric: tabular-nums;
+}
+.class-table td, .class-table th {
+  padding: 6px 8px;
+  border-bottom: 1px solid #d4e3d6;
+  min-width: 68px;
+  text-align: left;
+}
+.class-table th { background: #edeee3; white-space: nowrap; }
+.class-table tr:nth-child(even) { background: #f0f4ea; }
+.class-table input[type=number] { width: 80px; }
+.class-table input[type=text] { min-width: 110px; }
+.class-table td .class-controls { flex-wrap: nowrap; }
+.class-table .active { border-color: #4b8f76; box-shadow: inset 0 0 0 1.8px #4b8f76; }
+.class-metric {
+  min-width: 100px;
+  background: #eaf2e6;
+  border: 1px solid #ccdfce;
+  padding: 5px 8px;
+  border-radius: 7px;
+  display: grid;
+}
+.class-metric strong { font-variant-numeric: tabular-nums; }
+.class-figure {
+  display: block;
+  width: min(100%, 730px);
+  height: auto;
+  background: #edf3ea;
+  border: 1px solid #c4d8c3;
+  border-radius: 7px;
+  margin: 9px 0;
+}
+.class-figure.pose { width: min(100%,440px); }
+.class-figure text { font: 12px system-ui,"Microsoft YaHei",sans-serif; }
+.class-frame-strip { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.class-frame-strip figure { margin: 0; }
+.class-frame-strip figcaption { font-variant-numeric: tabular-nums; color: #426051; }
+.class-empty { color: #5b7662; margin-block: 6px; }
+#classroom-desk :is(select,input,button,a):focus-visible { outline: 2px solid #a76844; outline-offset: 2px; }
+@media(max-width:560px) {
+  #classroom-desk { width: 99vw; max-height: 94dvh; }
+  #classroom-desk > header, .class-workspace { padding-inline: 8px; }
+  .class-panel { padding: 8px; }
+  .class-frame-strip { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

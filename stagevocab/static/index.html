@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>StageVocab · 动作词汇工作台</title>
+  <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/classroom.css">
+  <script type="module" src="/studio.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="brand">StageVocab</div>
+    <div class="nav" aria-label="工作区域">
+      <button id="teacher-tab" type="button" aria-pressed="true">教师工作台</button>
+      <button id="classroom-open" type="button">课堂准备</button>
+      <button id="student-tab" type="button" aria-pressed="false">分段练习</button>
+    </div>
+  </header>
+  <main>
+    <p role="status" id="status"></p>
+    <section id="teacher">
+      <div class="intro">
+        <h1>动作词汇工作台</h1>
+        <p>回看片段，定位动作差异，再确认词义。示例中的动作和词义均为虚构。</p>
+      </div>
+      <section class="panel intake" aria-label="导入源片">
+        <div>
+          <label for="demos">试看片段</label>
+          <select id="demos"></select>
+        </div>
+        <button id="open-demo" type="button">载入试片</button>
+        <label class="upload">导入骨架 JSON <input type="file" id="upload" accept=".json,application/json"></label>
+      </section>
+      <div id="analysis" hidden>
+        <div class="workbench">
+          <section class="panel">
+            <h2 id="source-title">源片</h2>
+            <p class="note" id="source-note"></p>
+            <p class="key" id="source-key"></p>
+            <div id="source-player"></div>
+            <div class="actions" id="source-phases" aria-label="源片动作阶段"></div>
+          </section>
+          <section class="panel">
+            <h2>候选对照</h2>
+            <label for="candidate">候选词与距离</label>
+            <select id="candidate"></select>
+            <p class="note" id="meaning"></p>
+            <div id="reference-player"></div>
+            <div class="evidence" id="evidence"></div>
+          </section>
+        </div>
+        <section class="panel">
+          <h2>教师确认</h2>
+          <form id="review-form">
+            <label>确认词义 <select id="confirmed-word" required></select></label>
+            <label>判断依据 <input id="rationale" maxlength="400" placeholder="记录动作或课堂语境"></label>
+            <button type="submit" class="primary">确认词义</button>
+          </form>
+        </section>
+      </div>
+      <section class="panel">
+        <div class="section-head">
+          <h2>复核记录</h2>
+          <label class="toggle"><input id="misses" type="checkbox"> 只看错例</label>
+        </div>
+        <div id="reviews"></div>
+      </section>
+    </section>
+    <section id="student" hidden>
+      <div class="intro">
+        <h1>分段练习</h1>
+        <p>按阶段观察源片，再选择你认为合适的词义。</p>
+      </div>
+      <div class="workbench">
+        <section class="panel">
+          <h2>练习片段</h2>
+          <label for="exercise-list">选择练习</label>
+          <select id="exercise-list"></select>
+          <button id="open-exercise" type="button">开始练习</button>
+          <div id="student-player"></div>
+          <div class="actions" id="segments"></div>
+        </section>
+        <section class="panel">
+          <h2>选词作答</h2>
+          <div class="actions" id="answers"></div>
+          <div id="feedback" aria-live="polite"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <dialog id="classroom-desk" aria-label="课堂准备"></dialog>
+</body>
+</html>
