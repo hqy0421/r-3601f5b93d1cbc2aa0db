@@ -2,7 +2,8 @@
 
 from math import acos, degrees, dist, hypot
 
-from stagevocab.movement.motion import JOINTS, body_points, phases
+from stagevocab.movement.motion import (JOINTS, body_points, clip_orientation,
+                                        frame_orientation, phases)
 from stagevocab.movement.timing import limits, subsample, time_bins, time_intervals
 
 LINKS=(("left_shoulder","right_shoulder"),("left_shoulder","left_elbow"),
@@ -88,8 +89,13 @@ def inspect_frame(clip,index):
     if type(index) is not int or not 0<=index<len(clip.frames):
         raise ValueError("请选已有的源片帧。")
     frame=clip.frames[index]
-    readings=body_points(frame)
+    orientation=clip_orientation(clip)
+    readings=body_points(frame,orientation)
     joints=[{"id":name,"x":point[0],"y":point[1],"body_x":local[0],"body_y":local[1]}
             for name,point,local in zip(JOINTS,frame.points,readings)]
     links=[{"start":a,"stop":b,"size":dist(frame.joint(a),frame.joint(b))} for a,b in LINKS]
-    return {"index":index,"at":frame.at,"joints":joints,"links":links}
+    return {"index":index,"at":frame.at,"joints":joints,"links":links,
+            "frame_tilt_deg":round(frame_orientation(frame),4),
+            "orientation_deg":round(orientation,4),
+            "image_axes":"画面右方为 +x、下方为 +y",
+            "body_axes":"身体右方为 +x、上方为 +y，按整片肩线转回后按肩宽归一"}

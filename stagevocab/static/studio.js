@@ -83,9 +83,10 @@ class Player {
     this.mount.append(this.canvas, this.controls);
   }
 
-  load(clip) {
+  load(clip, orientation = 0) {
     this.pause();
     this.frames = clip.frames;
+    this.orientation = orientation;
     this.slider.max = this.frames.length - 1;
     this.window = [0, this.frames.length];
     const points = this.frames.flatMap((frame) => Object.values(frame.joints));
@@ -100,6 +101,32 @@ class Player {
                                180 + (y - (top + bottom) / 2) * scale];
     this.mount.hidden = false;
     this.seek(0);
+  }
+
+  drawCompass(context) {
+    // Image axes are always screen-aligned; the body arrow follows the
+    // measured shoulder-line tilt so the two directions can be compared.
+    const ox = 56, oy = 48;
+    context.save();
+    context.lineWidth = 2;
+    context.font = "11px system-ui";
+    context.strokeStyle = "#9fb8c4";
+    context.fillStyle = "#9fb8c4";
+    context.beginPath();
+    context.moveTo(ox - 20, oy); context.lineTo(ox + 20, oy);
+    context.moveTo(ox, oy - 20); context.lineTo(ox, oy + 20);
+    context.stroke();
+    context.fillText("画面右 +x", ox + 24, oy + 4);
+    context.fillText("画面下 +y", ox - 8, oy + 36);
+    const angle = (this.orientation ?? 0) * Math.PI / 180;
+    context.strokeStyle = "#9ef0cc";
+    context.fillStyle = "#9ef0cc";
+    context.beginPath();
+    context.moveTo(ox, oy);
+    context.lineTo(ox + 22 * Math.cos(angle), oy - 22 * Math.sin(angle));
+    context.stroke();
+    context.fillText("身体右", ox + 26 * Math.cos(angle) - 14, oy - 26 * Math.sin(angle) + 4);
+    context.restore();
   }
 
   segment(start, stop) {
@@ -139,6 +166,7 @@ class Player {
       context.arc(...this.project(point), name.endsWith("wrist") ? 9 : 5, 0, Math.PI * 2);
       context.fill();
     }
+    this.drawCompass(context);
   }
 
   pause() {
@@ -169,6 +197,54 @@ const source = new Player("source-player", "源片");
 const reference = new Player("reference-player", "参考片");
 const student = new Player("student-player", "练习片");
 
+const JOINT_LABELS = {
+  left_shoulder: "左肩", right_shoulder: "右肩", left_elbow: "左肘",
+  right_elbow: "右肘", left_wrist: "左腕", right_wrist: "右腕", hip: "胯位",
+};
+
+function orientationBadge(element, note) {
+  if (!note) { element.hidden = true; return; }
+  element.hidden = false;
+  element.replaceChildren();
+  element.append(note.summary,
+    node("small", `${note.image_axes}；${note.body_axes}。画面倾角 ${note.image_tilt_deg}°`));
+}
+
+function framePanel(element, clipId, frameIndex, title) {
+  return run(async () => {
+    const response = await fetch("/api/classroom/clips/" + clipId + "/frame", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ index: frameIndex }),
+    });
+    if (!response.ok) throw new Error((await response.json()).error);
+    const detail = await response.json();
+    element.hidden = false;
+    const head = node("tr");
+    for (const text of ["关节", "原图 x", "原图 y", "身体 x", "身体 y"]) head.append(node("th", text));
+    const thead = node("thead");
+    thead.append(head);
+    const tbody = node("tbody");
+    for (const joint of detail.joints) {
+      const tr = node("tr");
+      tr.append(node("td", JOINT_LABELS[joint.id] ?? joint.id),
+        node("td", joint.x.toFixed(3)), node("td", joint.y.toFixed(3)),
+        node("td", joint.body_x.toFixed(3)), node("td", joint.body_y.toFixed(3)));
+      tbody.append(tr);
+    }
+    const tableNode = node("table");
+    tableNode.append(thead, tbody);
+    const axisNote = node("p");
+    axisNote.className = "axis-note";
+    axisNote.textContent = "原图坐标即相机拍下的未旋转方向；身体坐标已转回肩线水平，用于词义判断。";
+    element.replaceChildren(
+      node("h3", `${title} · 第 ${frameIndex + 1} 帧 · ${detail.at} ms`),
+      node("p", `该帧肩线倾角 ${detail.frame_tilt_deg}°，整片朝向 ${detail.orientation_deg}°`),
+      node("p", `${detail.image_axes}；${detail.body_axes}。`),
+      axisNote, tableNode,
+    );
+  });
+}
+
 function sections(container, rows, player) {
   byId(container).replaceChildren(...rows.map(({ name, start, stop }) =>
     button(name + " · 帧 " + (start + 1) + "–" + stop, () => player.segment(start, stop))));
@@ -179,19 +255,31 @@ async function showCandidate() {
   if (!row) return;
   const clip = await api("/exemplars/" + row.word.id);
   if (row.word.id !== byId("candidate").value) return showCandidate();
-  reference.load(clip);
+  reference.load(clip, row.orientation?.image_tilt_deg ?? 0);
+  orientationBadge(byId("candidate-orientation"), row.orientation);
   put("meaning", row.word.label + " · " + row.word.meaning + "。" + row.word.cue);
   byId("evidence").replaceChildren(...row.evidence.map((detail) =>
     button(detail.phase + " · " + detail.label + " · 源片 " + detail.actual + " / 参考 " +
       detail.expected, () => {
       source.segment(...detail.source);
       reference.segment(...detail.reference);
+      const badge = byId("evidence-orientation");
+      badge.hidden = false;
+      badge.replaceChildren();
+      badge.append("源片方向：" + detail.source_orientation.summary,
+        node("small", "参考片方向：" + detail.reference_orientation.summary +
+          "。画面轴（右 +x、下 +y）已统一转回身体轴（右 +x、上 +y）再比较。"));
+      framePanel(byId("evidence-frame"), state.current.id, detail.source[0],
+        "证据首帧 · 原图方向与身体方向");
     })));
 }
 
 async function inspect(id, title, note = "") {
   state.current = await api("/clips/" + id);
-  source.load(state.current.clip);
+  source.load(state.current.clip, state.current.orientation.image_tilt_deg);
+  orientationBadge(byId("source-orientation"), state.current.orientation);
+  byId("evidence-frame").hidden = true;
+  byId("evidence-orientation").hidden = true;
   put("source-title", title);
   put("source-note", note);
   put("source-key", id.slice(0, 12));
@@ -258,8 +346,15 @@ async function openExercise(id) {
         node("p", "确认词义：" + answer.label + "。 " + answer.meaning),
         node("p", answer.label + "：" + answer.cue),
         node("p", contrast.rival.label + "：" + contrast.rival.cue),
-        ...contrast.evidence.map((item) => node("p", item.phase + " · " + item.label +
-          " · " + item.actual + " / " + item.expected)),
+        ...contrast.evidence.map((item) => {
+          const block = node("div");
+          block.append(
+            node("p", item.phase + " · " + item.label +
+              " · " + item.actual + " / " + item.expected),
+            node("p", "源片：" + item.source_orientation.summary +
+              " ｜ 参考：" + item.reference_orientation.summary));
+          return block;
+        }),
       );
     }))));
   put("feedback", "");

@@ -3,9 +3,10 @@
 from contextlib import contextmanager
 from dataclasses import dataclass
 import json
+import math
 import sqlite3
 
-from stagevocab.motion import parse_clip
+from stagevocab.motion import JOINTS, parse_clip
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,52 @@ def synthetic(word, scale=1.0, offset=0):
             for key, (x, y) in joints.items()
         }})
     return parse_clip({"frames": frames})
+
+
+def rotated(clip, degrees, about=(50, 35)):
+    """Return the same take rotated as a whole in the image plane.
+
+    Mirrors the classroom case where one camera is pointed at a different
+    angle: every joint keeps its body-relative pose, only the image axes
+    change. The timestamps and joint set are untouched.
+    """
+    angle = math.radians(degrees)
+    cosine, sine = math.cos(angle), math.sin(angle)
+    rows = []
+    for frame in clip.frames:
+        joints = {}
+        for name, (x, y) in zip(JOINTS, frame.points):
+            dx, dy = x - about[0], y - about[1]
+            joints[name] = (round(about[0] + dx * cosine + dy * sine, 6),
+                            round(about[1] - dx * sine + dy * cosine, 6))
+        rows.append({"at": frame.at, "joints": joints})
+    return parse_clip({"frames": rows})
+
+
+def mirrored(clip, width=100):
+    """Flip left/right in image space to model a genuinely reversed swing."""
+    rows = [{"at": frame.at,
+             "joints": {name: (round(width - x, 6), y)
+                        for name, (x, y) in zip(JOINTS, frame.points)}}
+            for frame in clip.frames]
+    return parse_clip({"frames": rows})
+
+
+def reverse_wrist_swing(clip, joint="right_wrist", axis_x=60):
+    """Reflect one wrist horizontally to model a swing aimed the other way.
+
+    Only the chosen wrist changes, and only its image x direction; heights,
+    the other arm, and all timestamps stay identical. The signed travel
+    metrics therefore flip sign while unsigned path lengths do not, which is
+    the distinction the matcher must keep even when the camera is rotated.
+    """
+    rows = []
+    for frame in clip.frames:
+        joints = {}
+        for name, (x, y) in zip(JOINTS, frame.points):
+            joints[name] = (round(2 * axis_x - x, 6), y) if name == joint else (x, y)
+        rows.append({"at": frame.at, "joints": joints})
+    return parse_clip({"frames": rows})
 
 
 class Library:

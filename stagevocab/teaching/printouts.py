@@ -5,6 +5,7 @@ from xml.etree import ElementTree as ET
 from datetime import datetime, timezone
 
 from stagevocab.movement.inspection import LINKS,image_extent
+from stagevocab.movement.motion import clip_orientation
 
 
 def plain(value):
@@ -71,7 +72,11 @@ def finite(value):
 
 def capture_sheet(clip,inspection,labels,notes):
     caption=(labels or {}).get("title","未命名源片")
-    overview="<p>"+plain(caption)+" · "+str(inspection["frame_count"])+" 帧，中位间隔 "+str(inspection["timing"]["median"])+" ms。</p>"
+    tilt=round(clip_orientation(clip),2)
+    orientation=("<p>画面方向：相机整体倾角 "+str(tilt)+"°（画面右 +x、下 +y）；"
+                 "身体方向已按肩线转回水平（身体右 +x、上 +y）后再判词义。</p>")
+    overview=("<p>"+plain(caption)+" · "+str(inspection["frame_count"])+" 帧，中位间隔 "
+              +str(inspection["timing"]["median"])+" ms。</p>"+orientation)
     data=[(row["frame"]+1,row["at"],row["kind"],finite(row["actual"]),finite(row["limit"]),row["unit"])
           for row in inspection["flags"]]
     detail=rows(("帧","时间 ms","检查项","实际","阈值","单位"),data)
@@ -172,6 +177,7 @@ def observation_sheet(clip,view):
         for row in view["checks"][:5]:
             chosen[row["range"][0]]=row["phase"]
     context="<p>来源 "+plain(view["id"][:12])+" · "+str(len(view["checks"]))+" 项，"+str(view["outside"])+" 项需要复核。</p>"
+    context += "<p>画面倾角 "+str(round(clip_orientation(clip),2))+"°；指标按肩线转回身体朝向后计算，原图坐标仍用于帧图。</p>"
     gallery=[]
     extent=image_extent(clip)
     for index,title in chosen.items():

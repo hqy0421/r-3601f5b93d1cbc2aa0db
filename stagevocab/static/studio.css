@@ -79,6 +79,32 @@ canvas {
 output { font: .75rem ui-monospace, monospace; min-width: 8ch; }
 .evidence { display: grid; gap: .35rem; }
 .evidence button { text-align: left; font-size: .84rem; }
+.orientation {
+  margin: .45rem 0;
+  padding: .5rem .7rem;
+  border-left: 4px solid var(--teal);
+  background: #eef6f1;
+  border-radius: 0 6px 6px 0;
+  font-size: .85rem;
+}
+.orientation small { display: block; color: var(--muted); margin-top: .2rem; }
+.frame-detail {
+  margin-top: .55rem;
+  padding: .7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfdfb;
+  font-size: .82rem;
+}
+.frame-detail h3 { font-size: .92rem; margin-bottom: .35rem; }
+.frame-detail .axis-note { color: var(--muted); margin: .2rem 0 .45rem; }
+.frame-detail table { border-collapse: collapse; width: 100%; }
+.frame-detail th, .frame-detail td {
+  border: 1px solid var(--line); padding: .2rem .4rem; text-align: right;
+  font-family: ui-monospace, monospace; font-size: .76rem;
+}
+.frame-detail th:first-child, .frame-detail td:first-child { text-align: left; }
+.frame-detail th { background: #e9f1e9; }
 .record { border-top: 1px solid var(--line); padding: .85rem 0; }
 .record p { margin-bottom: .45rem; }
 #status { color: var(--teal); min-height: 1.5rem; }

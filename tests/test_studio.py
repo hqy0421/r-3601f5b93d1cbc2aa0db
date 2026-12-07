@@ -6,8 +6,9 @@ import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from stagevocab.library import Library, synthetic
-from stagevocab.motion import parse_clip, phases
+from stagevocab.library import Library, reverse_wrist_swing, rotated, synthetic
+from stagevocab.motion import (body_points, clip_orientation, frame_orientation,
+                               parse_clip, phases)
 from stagevocab.suggest import Suggestions
 from stagevocab.web import make_server
 
@@ -58,6 +59,65 @@ class MotionTests(unittest.TestCase):
                 self.assertEqual(detail["source"], [part.start, part.stop])
                 self.assertAlmostEqual(detail["actual"], part.values[detail["metric"]], places=3)
 
+    def test_plane_rotation_keeps_word_judgment_but_orientation_is_reported(self):
+        with TemporaryDirectory() as directory:
+            library = Library(Path(directory) / "lesson.sqlite3")
+            suggestions = Suggestions(library)
+            for label in ("wing", "seed", "gather", "shelter", "marker"):
+                level = synthetic(label)
+                for degrees in (15, 37, 53, 90, -60, 180):
+                    turned = rotated(level, degrees)
+                    self.assertAlmostEqual(clip_orientation(turned), degrees, delta=.01)
+                    ranked = suggestions.for_clip(turned)
+                    self.assertEqual(ranked[0]["word"]["id"], label,
+                                     f"{label} rotated {degrees} mis-ranked")
+                    self.assertLess(ranked[0]["distance"], .001)
+                    note = ranked[0]["orientation"]
+                    self.assertEqual(note["image_tilt_deg"], round(clip_orientation(turned), 4))
+                    self.assertIn("画面", note["image_axes"])
+                    self.assertIn("身体", note["body_axes"])
+                    for detail in ranked[0]["evidence"]:
+                        self.assertAlmostEqual(
+                            detail["source_orientation"]["image_tilt_deg"], degrees, delta=.01)
+                        self.assertEqual(
+                            detail["reference_orientation"]["image_tilt_deg"], 0.0)
+
+    def test_rotation_normalization_matches_level_body_coordinates(self):
+        level = synthetic("wing")
+        turned = rotated(level, 41)
+        orientation = clip_orientation(turned)
+        self.assertAlmostEqual(orientation, 41, delta=.01)
+        for index, (a, b) in enumerate(zip(level.frames, turned.frames)):
+            for (pa, pb) in zip(body_points(a), body_points(b, orientation)):
+                self.assertAlmostEqual(pa[0], pb[0], places=5)
+                self.assertAlmostEqual(pa[1], pb[1], places=5)
+        # The raw image coordinates must still show the camera's real angle.
+        self.assertAlmostEqual(frame_orientation(turned.frames[0]), 41, delta=.01)
+        self.assertEqual(frame_orientation(level.frames[0]), 0.0)
+
+    def test_real_swing_direction_stays_distinguishable_under_rotation(self):
+        wing = synthetic("wing")
+        reversed_swing = reverse_wrist_swing(wing)
+        stroke = phases(wing)[1].values
+        reversed_stroke = phases(reversed_swing)[1].values
+        # Opposite wrist aim flips the signed travel but keeps the path length,
+        # so direction is carried by sign, not by magnitude.
+        self.assertAlmostEqual(stroke["right_travel"], -reversed_stroke["right_travel"], places=5)
+        self.assertAlmostEqual(stroke["right_path"], reversed_stroke["right_path"], places=5)
+        self.assertNotEqual(stroke["right_travel"] > 0, reversed_stroke["right_travel"] > 0)
+        for degrees in (0, 37, -53, 120):
+            turned = rotated(reversed_swing, degrees)
+            values = phases(turned)[1].values
+            # Rotation must neither erase the reversed sign nor change its size.
+            self.assertAlmostEqual(values["right_travel"],
+                                   reversed_stroke["right_travel"], places=4)
+            self.assertNotEqual(values["right_travel"] > 0, stroke["right_travel"] > 0,
+                                f"direction lost after rotating {degrees} degrees")
+            # And the level original keeps its own sign through the same rotation.
+            turned_wing = phases(rotated(wing, degrees))[1].values
+            self.assertGreater(turned_wing["right_travel"], 0)
+            self.assertLess(values["right_travel"], 0)
+
 
 class HTTPStudioTests(unittest.TestCase):
     def setUp(self):
@@ -81,6 +141,36 @@ class HTTPStudioTests(unittest.TestCase):
         }
         with urlopen(Request(self.url + "/api" + path, **args), timeout=3) as response:
             return json.load(response)
+
+    def test_rotated_clip_keeps_ranking_and_exposes_orientation_evidence(self):
+        turned = rotated(synthetic("wing"), 47)
+        clip_id = self.api("/clips", turned.record())["id"]
+        inspected = self.api("/clips/" + clip_id)
+        self.assertAlmostEqual(inspected["orientation"]["image_tilt_deg"], 47, delta=.01)
+        self.assertIn("画面", inspected["orientation"]["image_axes"])
+        self.assertIn("身体", inspected["orientation"]["body_axes"])
+        self.assertEqual(inspected["ranking"][0]["word"]["id"], "wing")
+        self.assertLess(inspected["ranking"][0]["distance"], .001)
+        detail = inspected["ranking"][0]["evidence"][0]
+        self.assertAlmostEqual(
+            detail["source_orientation"]["image_tilt_deg"], 47, delta=.01)
+        self.assertEqual(detail["reference_orientation"]["image_tilt_deg"], 0.0)
+        # Clicking the evidence opens the original frame with both directions.
+        frame = self.api("/classroom/clips/" + clip_id + "/frame",
+                         {"index": detail["source"][0]})
+        self.assertAlmostEqual(frame["orientation_deg"], 47, delta=.01)
+        self.assertIn("image_axes", frame)
+        self.assertIn("body_axes", frame)
+        wrist = next(joint for joint in frame["joints"] if joint["id"] == "right_wrist")
+        level = self.api("/exemplars/wing")["frames"][frame["index"]]["joints"]["right_wrist"]
+        self.assertNotAlmostEqual(wrist["x"], level[0], places=2)  # raw image direction differs
+        level_clip = self.api("/clips", synthetic("wing").record())["id"]
+        level_frame = self.api("/classroom/clips/" + level_clip + "/frame",
+                               {"index": frame["index"]})
+        level_wrist = next(joint for joint in level_frame["joints"]
+                           if joint["id"] == "right_wrist")
+        self.assertAlmostEqual(wrist["body_x"], level_wrist["body_x"], places=4)
+        self.assertAlmostEqual(wrist["body_y"], level_wrist["body_y"], places=4)
 
     def test_public_flow_from_demo_to_miss_and_attempt(self):
         with urlopen(self.url + "/", timeout=3) as page:

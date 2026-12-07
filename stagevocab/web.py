@@ -7,10 +7,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .library import DEMOS, Library
-from .motion import parse_clip, phases
+from .motion import clip_orientation, parse_clip, phases
 from .practice import PracticeRoom
 from .review import ReviewDesk
-from .suggest import Suggestions
+from .suggest import Suggestions, orientation_note
 from stagevocab.teaching.desk import Document, TeachingDesk
 from stagevocab.teaching.lessons import StaleOutline
 
@@ -36,6 +36,7 @@ class Studio:
 
     def inspect(self, clip):
         return {"clip": clip.record(), "id": clip.identity,
+                "orientation": orientation_note(clip_orientation(clip)),
                 "phases": [part.record() for part in phases(clip)],
                 "ranking": self.suggestions.for_clip(clip)}
 

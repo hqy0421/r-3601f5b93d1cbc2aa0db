@@ -86,6 +86,16 @@ try {
     document.querySelector('#open-demo').click();
   });
   await until(() => page.evaluate(() => document.querySelector('#candidate').value === 'wing'), 'offline candidate from actual skeleton');
+  await until(() => page.evaluate(() => {
+    const badge = document.querySelector('#source-orientation');
+    return !badge.hidden && badge.textContent.includes('画面') && badge.textContent.includes('身体');
+  }), 'orientation badge explains image and body axes');
+  await page.evaluate(() => document.querySelector('#evidence button').click());
+  await until(() => page.evaluate(() => {
+    const panel = document.querySelector('#evidence-frame');
+    return !panel.hidden && panel.textContent.includes('原图 x') &&
+      panel.textContent.includes('身体 x') && !document.querySelector('#evidence-orientation').hidden;
+  }), 'evidence click opens original frame with both coordinate directions');
   await page.evaluate(() => {
     document.querySelector('#confirmed-word').value = 'seed';
     document.querySelector('#rationale').value = '教师根据示例语境确认';
@@ -162,7 +172,47 @@ try {
   assert.match(calendar, /SUMMARY:课堂时序复核/);
   await page.evaluate(() => press('关闭课堂准备'));
   assert.equal(await page.evaluate(() => document.querySelector('#candidate').value), 'wing');
-  console.log('Edge passed: original candidate, teacher review, wrong and correct practice answers, source labels, exact-frame note, camera bounds, rubric, and saved weekly lesson export.');
+
+  // A camera rotated in the image plane must keep the same word judgment while
+  // explaining how image axes map onto body axes, and evidence must reopen the
+  // original (un-rotated) frame coordinates.
+  const rotated = await page.evaluate(async () => {
+    const clip = await (await fetch('/api/exemplars/wing')).json();
+    const theta = 34 * Math.PI / 180, c = Math.cos(theta), s = Math.sin(theta);
+    for (const frame of clip.frames) {
+      for (const [name, [x, y]] of Object.entries(frame.joints)) {
+        frame.joints[name] = [
+          Number((50 + (x - 50) * c + (y - 35) * s).toFixed(6)),
+          Number((35 - (x - 50) * s + (y - 35) * c).toFixed(6)),
+        ];
+      }
+    }
+    const saved = await fetch('/api/clips', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(clip),
+    }).then(r => r.json());
+    return (await fetch('/api/clips/' + saved.id)).json();
+  });
+  assert.equal(rotated.ranking[0].word.id, 'wing');
+  assert.ok(rotated.ranking[0].distance < 0.001, 'rotated take still self-matches');
+  assert.ok(Math.abs(rotated.orientation.image_tilt_deg - 34) < 0.05, 'orientation angle reported');
+  assert.match(rotated.orientation.summary, /相机整体/);
+  const evidence = rotated.ranking[0].evidence[0];
+  assert.ok(Math.abs(evidence.source_orientation.image_tilt_deg - 34) < 0.05);
+  assert.equal(evidence.reference_orientation.image_tilt_deg, 0);
+  const frameInfo = await page.evaluate(async (id) => {
+    const frameIndex = (await (await fetch('/api/clips/' + id)).json())
+      .ranking[0].evidence[0].source[0];
+    const res = await fetch('/api/classroom/clips/' + id + '/frame', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ index: frameIndex }),
+    });
+    return res.json();
+  }, rotated.id);
+  assert.ok(Math.abs(frameInfo.orientation_deg - 34) < 0.05);
+  assert.ok(frameInfo.joints.every(j => Number.isFinite(j.x) && Number.isFinite(j.body_x)));
+  assert.match(frameInfo.body_axes, /身体/);
+
+  console.log('Edge passed: original candidate, teacher review, wrong and correct practice answers, source labels, exact-frame note, camera bounds, rubric, and saved weekly lesson export. Rotated camera keeps the word judgment and exposes image/body orientation evidence.');
 } catch (error) {
   const view = page ? await page.evaluate(() => (document.querySelector('dialog[open]') || document.body).innerText.slice(-550)).catch(() => '') : '';
   throw new Error(error.message + '\n' + view + '\n' + logs.slice(-1700), { cause: error });

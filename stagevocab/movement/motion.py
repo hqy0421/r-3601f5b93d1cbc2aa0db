@@ -4,6 +4,8 @@ from dataclasses import dataclass
 import hashlib
 import json
 import math
+from math import atan2, cos, degrees, radians, sin
+from statistics import median
 
 JOINTS = ("left_shoulder", "right_shoulder", "left_elbow", "right_elbow",
           "left_wrist", "right_wrist", "hip")
@@ -49,10 +51,11 @@ class Phase:
     start: int
     stop: int
     values: dict
+    orientation: float = 0.0
 
     def record(self):
         return {"name": self.name, "start": self.start, "stop": self.stop,
-                "values": self.values}
+                "values": self.values, "orientation": round(self.orientation, 4)}
 
 
 def parse_clip(payload):
@@ -85,17 +88,50 @@ def parse_clip(payload):
     return Clip(tuple(frames))
 
 
-def body_points(frame):
+def frame_orientation(frame):
+    """Visual tilt of the shoulder line in image axes, in degrees.
+
+    Positive values mean the right shoulder sits higher than the left (the
+    image is rotated counter-clockwise relative to the body). Zero means the
+    shoulders are level on the image.
+    """
+    left, right = frame.joint("left_shoulder"), frame.joint("right_shoulder")
+    return degrees(atan2(left[1] - right[1], right[0] - left[0]))
+
+
+def clip_orientation(clip):
+    """Whole-clip plane rotation: the median shoulder-line tilt.
+
+    A single clip-level angle absorbs a camera that was rotated once for the
+    whole take, while genuine torso motion between frames stays measurable.
+    """
+    return median(frame_orientation(frame) for frame in clip.frames)
+
+
+def body_points(frame, orientation=0.0):
+    """Normalize to body axes: shoulder midpoint origin, shoulder width unit.
+
+    The optional ``orientation`` (degrees, see :func:`clip_orientation`) is
+    undone first, so a camera rotated in the image plane yields the same body
+    coordinates as a level camera. Rotation never mirrors the body, so the
+    signed wrist directions keep their real left/right and up/down meaning.
+    """
     left, right = frame.joint("left_shoulder"), frame.joint("right_shoulder")
     scale = math.dist(left, right)
     mid_x, mid_y = ((a + b) / 2 for a, b in zip(left, right))
-    return tuple(((x - mid_x) / scale, (mid_y - y) / scale) for x, y in frame.points)
+    angle = radians(orientation)
+    cosine, sine = cos(angle), sin(angle)
+    points = []
+    for x, y in frame.points:
+        bx, by = (x - mid_x) / scale, (mid_y - y) / scale
+        points.append((bx * cosine + by * sine, -bx * sine + by * cosine))
+    return tuple(points)
 
 
-def measures(frames):
+def measures(frames, orientation=0.0):
     left, right = [], []
     for frame in frames:
-        points = body_points(frame)
+        points = body_points(frame, orientation)
         left.append(points[4])
         right.append(points[5])
 
@@ -118,5 +154,6 @@ def measures(frames):
 def phases(clip):
     count = len(clip.frames)
     bounds = (0, count // 3, 2 * count // 3, count)
-    return tuple(Phase(name, start, stop, measures(clip.frames[start:stop]))
+    orientation = clip_orientation(clip)
+    return tuple(Phase(name, start, stop, measures(clip.frames[start:stop], orientation), orientation)
                  for name, start, stop in zip(PHASES, bounds, bounds[1:]))
